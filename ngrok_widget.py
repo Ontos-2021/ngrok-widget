@@ -392,37 +392,63 @@ class TunnelDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Abrir túnel")
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
+        open_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        open_button.setText("Abrir túnel")
+        open_button.setObjectName("primary")
+        open_button.setIcon(QIcon())
+        cancel_button.setText("Cancelar")
+        cancel_button.setObjectName("secondary")
+        cancel_button.setIcon(QIcon())
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
         self.setStyleSheet(
             """
-            QDialog { background: #1f2937; color: #f9fafb; }
-            QLabel#title { font-size: 20px; font-weight: 700; color: #ffffff; }
-            QLabel#subtitle { color: #cbd5e1; }
-            QLabel#help { color: #93c5fd; background: #111827; border-radius: 8px; padding: 10px; }
+            QDialog { background: #f4faff; color: #0b2f4a; }
+            QLabel { color: #1565a9; }
+            QLabel#title { font-size: 21px; font-weight: 700; color: #0b4f86; }
+            QLabel#subtitle { color: #2f6f99; }
+            QLabel#help {
+                color: #0d47a1;
+                background: #e3f2fd;
+                border: 1px solid #bbdefb;
+                border-radius: 10px;
+                padding: 10px;
+            }
             QComboBox, QSpinBox {
-                background: #111827;
-                color: #f9fafb;
-                border: 1px solid #374151;
-                border-radius: 7px;
+                background: #ffffff;
+                color: #0b2f4a;
+                border: 1px solid #90caf9;
+                border-radius: 8px;
                 padding: 7px;
                 min-height: 28px;
             }
-            QComboBox:focus, QSpinBox:focus { border: 1px solid #60a5fa; }
-            QPushButton {
-                background: #374151;
-                color: #f9fafb;
+            QComboBox:focus, QSpinBox:focus { border: 2px solid #2196f3; }
+            QComboBox::drop-down {
                 border: 0;
-                border-radius: 7px;
+                width: 28px;
+            }
+            QPushButton {
+                background: #e3f2fd;
+                color: #0d47a1;
+                border: 0;
+                border-radius: 9px;
                 padding: 8px 14px;
             }
-            QPushButton:hover { background: #4b5563; }
-            QPushButton:default { background: #2563eb; }
-            QPushButton:default:hover { background: #1d4ed8; }
+            QPushButton:hover { background: #bbdefb; }
+            QPushButton#primary, QPushButton:default {
+                background: #2196f3;
+                color: white;
+                font-weight: 600;
+            }
+            QPushButton#primary:hover, QPushButton:default:hover { background: #1976d2; }
+            QPushButton#secondary {
+                background: #edf7ff;
+                color: #1565a9;
+            }
+            QPushButton#secondary:hover { background: #d8efff; }
             """
         )
 
