@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Ngrok Widget
+Comment=Gestor de túneles ngrok para la barra superior
+Exec=python3 %SCRIPT_DIR%/ngrok_widget.py
+Icon=%SCRIPT_DIR%/icon.svg
+Type=Application
+Categories=Network;Utility;
+StartupNotify=false
+Terminal=false
+X-GNOME-Autostart-enabled=true
