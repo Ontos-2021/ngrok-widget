@@ -31,11 +31,18 @@ from PySide6.QtGui import QAction, QClipboard, QCursor, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QMenu,
     QMessageBox,
+    QSpinBox,
     QSystemTrayIcon,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -327,6 +334,104 @@ class NgrokManager(QObject):
 
 
 # ---------------------------------------------------------------------------
+# Dialogs
+# ---------------------------------------------------------------------------
+
+class TunnelDialog(QDialog):
+    def __init__(self, protocol: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.protocol = protocol
+        self.setWindowTitle("Nuevo túnel Web" if protocol == "http" else "Nuevo túnel TCP")
+        self.setMinimumWidth(380)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 18)
+        layout.setSpacing(14)
+
+        title = QLabel("Nuevo túnel Web" if protocol == "http" else "Nuevo túnel TCP")
+        title.setObjectName("title")
+        subtitle = QLabel(
+            "Elige cómo ngrok debe conectarse a tu servicio local."
+            if protocol == "http"
+            else "Expone un puerto TCP local usando ngrok."
+        )
+        subtitle.setObjectName("subtitle")
+        subtitle.setWordWrap(True)
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(12)
+
+        self.scheme_combo = QComboBox()
+        self.scheme_combo.addItems(["http", "https"])
+        if protocol == "http":
+            form.addRow("Backend local", self.scheme_combo)
+        else:
+            self.scheme_combo.setVisible(False)
+
+        self.port_spin = QSpinBox()
+        self.port_spin.setRange(1, 65535)
+        self.port_spin.setValue(8080 if protocol == "http" else 22)
+        self.port_spin.setAccelerated(True)
+        form.addRow("Puerto", self.port_spin)
+        layout.addLayout(form)
+
+        help_text = QLabel(
+            "HTTPS local ejecuta: ngrok http https://localhost:PUERTO"
+            if protocol == "http"
+            else "Ejemplo: usa 22 para SSH o el puerto TCP de tu servicio."
+        )
+        help_text.setObjectName("help")
+        help_text.setWordWrap(True)
+        layout.addWidget(help_text)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Abrir túnel")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self.setStyleSheet(
+            """
+            QDialog { background: #1f2937; color: #f9fafb; }
+            QLabel#title { font-size: 20px; font-weight: 700; color: #ffffff; }
+            QLabel#subtitle { color: #cbd5e1; }
+            QLabel#help { color: #93c5fd; background: #111827; border-radius: 8px; padding: 10px; }
+            QComboBox, QSpinBox {
+                background: #111827;
+                color: #f9fafb;
+                border: 1px solid #374151;
+                border-radius: 7px;
+                padding: 7px;
+                min-height: 28px;
+            }
+            QComboBox:focus, QSpinBox:focus { border: 1px solid #60a5fa; }
+            QPushButton {
+                background: #374151;
+                color: #f9fafb;
+                border: 0;
+                border-radius: 7px;
+                padding: 8px 14px;
+            }
+            QPushButton:hover { background: #4b5563; }
+            QPushButton:default { background: #2563eb; }
+            QPushButton:default:hover { background: #1d4ed8; }
+            """
+        )
+
+    def values(self) -> tuple[int, str, str]:
+        local_scheme = self.scheme_combo.currentText() if self.protocol == "http" else "http"
+        return self.port_spin.value(), self.protocol, local_scheme
+
+
+# ---------------------------------------------------------------------------
 # Tray Widget
 # ---------------------------------------------------------------------------
 
@@ -364,10 +469,6 @@ class NgrokWidget(QSystemTrayIcon):
 
         self.activated.connect(self._on_activated)
 
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._build_menu)
-        self._timer.start(3000)
-
     def _load_icon(self) -> QIcon:
         icon = QIcon.fromTheme("network-vpn")
         if icon.isNull():
@@ -381,7 +482,11 @@ class NgrokWidget(QSystemTrayIcon):
             icon = QIcon()
         return icon
 
-    def _build_menu(self) -> None:
+    def _build_menu(self, force: bool = False) -> None:
+        if self.menu.isVisible() and not force:
+            self._update_tooltip()
+            return
+
         self.menu.clear()
         active = self.manager.active_tunnels()
 
@@ -497,7 +602,7 @@ class NgrokWidget(QSystemTrayIcon):
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self._build_menu()
+            self._build_menu(force=True)
             self.menu.popup(QCursor.pos())
 
     def _ask_tunnel(self, protocol: str) -> None:
@@ -505,31 +610,9 @@ class NgrokWidget(QSystemTrayIcon):
         QTimer.singleShot(0, lambda: self._ask_tunnel_impl(protocol))
 
     def _ask_tunnel_impl(self, protocol: str) -> None:
-        local_scheme = "http"
-        title = "Nuevo túnel Web" if protocol == "http" else "Nuevo túnel TCP"
-        if protocol == "http":
-            scheme, ok = QInputDialog.getItem(
-                self._dialog_parent,
-                title,
-                "Backend local:",
-                ["http", "https"],
-                0,
-                False,
-            )
-            if not ok:
-                return
-            local_scheme = scheme
-
-        port, ok = QInputDialog.getInt(
-            self._dialog_parent,
-            title,
-            "Puerto local:",
-            8080,    # value
-            1,       # min
-            65535,   # max
-            1,       # step
-        )
-        if ok and port:
+        dialog = TunnelDialog(protocol, self._dialog_parent)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            port, protocol, local_scheme = dialog.values()
             self.manager.start_tunnel(port, protocol, local_scheme)
 
     def _stop_all(self) -> None:
@@ -671,7 +754,8 @@ class NgrokWidget(QSystemTrayIcon):
             "• Web: backend local HTTP o HTTPS.<br>"
             "• Favoritos: abre túneles frecuentes con 1 clic.<br>"
             "• Historial: accede a URLs recientes.<br>"
-            "• Atajo: Ctrl+Shift+N para nuevo túnel.<br>",
+            "• Atajo: Ctrl+Shift+N para nuevo túnel.<br><br>"
+            "Hecho por ontos desde Chile &lt;3",
         )
 
     def _quit(self) -> None:
